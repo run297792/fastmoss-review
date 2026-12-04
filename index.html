@@ -1,0 +1,242 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>FastMoss 选品审批</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#1a1a1a;background:#f5f6f8}
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #ddd;padding:10px 16px}
+h1{font-size:17px;margin:0 0 6px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0}
+.tab{border:1px solid #ccc;background:#fff;border-radius:6px;padding:5px 12px;cursor:pointer;font-size:13px}.tab.on{background:#111;color:#fff;border-color:#111}
+.tab small{opacity:.75;margin-left:4px}
+input[type=search],select{padding:5px 8px;border:1px solid #ccc;border-radius:6px;font-size:13px}input[type=search]{width:200px}
+button.b{padding:5px 12px;border:1px solid #ccc;background:#fff;border-radius:6px;cursor:pointer;font-size:13px}button.b.p{background:#0a6cff;color:#fff;border-color:#0a6cff}
+.sum{font-size:13px;color:#444}.hint{font-size:12px;color:#777}
+main{max-width:1200px;margin:0 auto;padding:10px 16px 60px}
+.card{display:flex;gap:12px;background:#fff;border:1px solid #e3e3e3;border-radius:8px;padding:10px;margin:8px 0;align-items:flex-start}
+.card.ck{border-color:#16a34a;background:#f0fdf4}
+.cb{width:22px;height:22px;margin-top:2px;flex:none;cursor:pointer}
+.img{width:84px;height:84px;flex:none;border-radius:6px;background:#eee;object-fit:cover}
+.bd{flex:1;min-width:0}.nm{font-weight:600;margin-bottom:2px;word-break:break-word}
+.meta{display:flex;flex-wrap:wrap;gap:4px 16px;color:#444;font-size:13px}.meta b{color:#111}
+.tr{margin-top:3px;font-size:13px;color:#333}.up{color:#16a34a}.dn{color:#dc2626}
+.lk a{margin-right:12px;font-size:13px;color:#0a6cff;text-decoration:none}.lk a:hover{text-decoration:underline}
+.note{margin-top:4px;width:100%;max-width:420px;padding:4px 8px;border:1px solid #ddd;border-radius:6px;font-size:13px}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:8px 16px;border-radius:8px;display:none}
+textarea#ta{width:100%;height:120px;font:12px monospace;display:none}
+@media(max-width:600px){.img{width:64px;height:64px}input[type=search]{width:140px}}
+#gate{position:fixed;inset:0;z-index:30;background:#f5f6f8;display:flex;align-items:center;justify-content:center;padding:24px}
+#gate .box{background:#fff;border:1px solid #e3e3e3;border-radius:12px;padding:28px 24px;max-width:400px;width:100%;box-shadow:0 8px 24px rgba(0,0,0,.06)}
+#gate h1{font-size:20px;margin:0 0 8px}
+#gate p{margin:0 0 16px;color:#555;font-size:14px}
+#pw{width:100%;padding:9px 10px;border:1px solid #ccc;border-radius:6px;font-size:15px;margin-bottom:10px}
+#pwerr{color:#dc2626;font-size:13px;margin:0 0 10px;display:none}
+#app{display:none}
+</style></head><body>
+<div id="gate"><div class="box">
+<h1>FastMoss 选品审批</h1>
+<p id="gatehint">此页面已加密，仅供内部使用。请输入访问密码。</p>
+<div id="pwerr"></div>
+<input id="pw" type="password" placeholder="访问密码" autocomplete="current-password" autofocus>
+<button class="b p" id="pwgo" style="width:100%">进入</button>
+</div></div>
+<div id="app">
+<header><h1>FastMoss 选品审批 <span class="sum" id="all"></span></h1>
+<div class="row">日期 <select id="date"></select></div>
+<div class="row" id="ctabs"></div><div class="row" id="ltabs"></div>
+<div class="row"><input type="search" id="q" placeholder="搜索商品名/店铺/类目/ID">
+<select id="sort"><option value="ord">默认顺序</option><option value="sd">销量 高→低</option><option value="sa">销量 低→高</option><option value="rk" id="rkopt">排名(连续增长榜)</option></select>
+<label><input type="checkbox" id="only"> 只看已勾选</label>
+<button class="b p" id="sub" style="background:#16a34a;border-color:#16a34a">提交给选品专员</button><button class="b" id="key">设置提交密钥</button><button class="b p" id="csv">导出已勾选 CSV</button><button class="b" id="cp">复制已勾选清单</button><button class="b" id="clr">清空当前组勾选</button><button class="b" id="logout">退出 / 清除密码</button></div>
+<div class="hint">勾选和备注按日期分别保存在本浏览器（换日期互不影响）。请始终用同一个浏览器打开本网址。从本地文件改到这个网址后，之前的勾选不会带过来，请重新勾选或对照已导出的 CSV。清缓存或换设备会丢，提交或导出可留底。访问密码会记在本浏览器，点「退出 / 清除密码」可忘掉。</div>
+<textarea id="ta" readonly></textarea></header>
+<main id="list"><div class="hint">正在加载数据…</div></main>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const CN={GB:'英国',FR:'法国',DE:'德国',US:'美国'},LS=['新上榜','连续三天增长'];
+const HOOK='https://api2.cursor.sh/automations/webhook/0589d5a4-0415-5dd7-89d1-1ae6659ce44b';
+const PW_KEY='fm_page_pw',ITER_FALLBACK=200000;
+let DATA=[],DATE='',DAYS=[],INDEX={dates:[],latest:''},mem={};
+let C='GB',L='新上榜';
+const $=id=>document.getElementById(id);
+const storageKey=d=>'fastmoss-approval-'+d;
+function loadMem(){mem={};try{mem=JSON.parse(localStorage.getItem(storageKey(DATE))||'{}')||{}}catch(e){mem={}}}
+function save(){try{localStorage.setItem(storageKey(DATE),JSON.stringify(mem))}catch(e){toast('浏览器禁止本地保存，请及时导出CSV')}}
+const k=d=>d.c+'|'+d.l+'|'+d.id;
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+const fmt=n=>n==null?'-':n.toLocaleString('en-US');
+function b64ToU8(s){const bin=atob(s);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u}
+async function deriveKey(password,salt,iter){
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+}
+async function decryptPayload(enc,password){
+  if(!enc||!enc.salt||!enc.iv||!enc.ct)throw new Error('数据文件格式不正确');
+  const key=await deriveKey(password,b64ToU8(enc.salt),enc.iter||ITER_FALLBACK);
+  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64ToU8(enc.iv)},key,b64ToU8(enc.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+function cnt(c,l){const a=DATA.filter(d=>d.c==c&&d.l==l);return [a.length,a.filter(d=>mem[k(d)]&&mem[k(d)].c).length]}
+function ch(s){if(!s)return '';const up=String(s).trim().startsWith('+');return `<span class="${up?'up':'dn'}">${esc(s)}</span>`}
+function dayLabel(i){return DAYS[i]||('D-'+(2-i))}
+function tabs(){
+ $('ctabs').innerHTML=Object.keys(CN).map(c=>{const t=LS.reduce((a,l)=>[a[0]+cnt(c,l)[0],a[1]+cnt(c,l)[1]],[0,0]);return `<button class="tab ${c==C?'on':''}" data-c="${c}">${CN[c]}<small>已选 ${t[1]}/${t[0]}</small></button>`}).join('');
+ $('ltabs').innerHTML=LS.map(l=>{const n=cnt(C,l);return `<button class="tab ${l==L?'on':''}" data-l="${l}">${l}<small>已选 ${n[1]}/${n[0]}</small></button>`}).join('');
+ const all=DATA.filter(d=>mem[k(d)]&&mem[k(d)].c).length;
+ $('all').textContent=`· ${DATE} · 全部已勾选 ${all} / ${DATA.length}`;
+ document.title='FastMoss 选品审批 · '+DATE;
+ const rk=$('rkopt');if(rk)rk.textContent=dayLabel(2)+'排名(连续增长榜)';
+}
+function render(){
+ tabs();
+ let a=DATA.filter(d=>d.c==C&&d.l==L);const q=$('q').value.trim().toLowerCase();
+ if(q)a=a.filter(d=>(d.n+d.shop+d.cat+d.id).toLowerCase().includes(q));
+ if($('only').checked)a=a.filter(d=>mem[k(d)]&&mem[k(d)].c);
+ const s=$('sort').value;
+ if(s=='sd')a.sort((x,y)=>(y.sales||0)-(x.sales||0));else if(s=='sa')a.sort((x,y)=>(x.sales||0)-(y.sales||0));else if(s=='rk')a.sort((x,y)=>(x.r3||9e9)-(y.r3||9e9));else a.sort((x,y)=>x.ord-y.ord);
+ $('list').innerHTML=a.map(d=>{const m=mem[k(d)]||{};
+  const tr=d.l==LS[1]?`<div class="tr">三天销量：${esc(dayLabel(0))} <b>${fmt(d.s1)}</b> → ${esc(dayLabel(1))} <b>${fmt(d.s2)}</b> (${ch(d.ch2)}) → ${esc(dayLabel(2))} <b>${fmt(d.s3)}</b> (${ch(d.ch3)}) · 排名 ${d.r1} → ${d.r2} → ${d.r3}</div>`:'';
+  const src=esc(d.src||'');
+  return `<div class="card ${m.c?'ck':''}" data-k="${esc(k(d))}"><input class="cb" type="checkbox" ${m.c?'checked':''}>
+  <img class="img" loading="lazy" src="${d.img||src}" data-src="${src}" alt="" onerror="if(this.dataset.fb!='1'&&this.dataset.src){this.dataset.fb='1';this.src=this.dataset.src}">
+  <div class="bd"><div class="nm">${esc(d.n)}</div>
+  <div class="meta"><span>售价 <b>${esc(d.price)}</b></span><span>${esc(dayLabel(2))}销量 <b>${fmt(d.sales)}</b></span><span>环比 ${esc(d.mom||'-')}</span><span>总销量 ${fmt(d.tot)}</span><span>类目 ${esc(d.cat)}</span><span>店铺 ${esc(d.shop)}</span></div>${tr}
+  <div class="lk">${d.fm?`<a target="_blank" rel="noopener" href="${esc(d.fm)}">FastMoss商品页</a>`:''}${d.tt?`<a target="_blank" rel="noopener" href="${esc(d.tt)}">TikTok商品页</a>`:''}${d.fms?`<a target="_blank" rel="noopener" href="${esc(d.fms)}">FastMoss店铺页</a>`:''}</div>
+  <input class="note" placeholder="备注（可选）" value="${esc(m.n||'')}"></div></div>`}).join('')||'<div class="hint">没有符合条件的商品</div>';
+}
+function setK(key,f){const o=mem[key]||{};f(o);o.t=Date.now();if(!o.c&&!o.n)delete mem[key];else mem[key]=o;save()}
+$('list').addEventListener('change',e=>{if(!e.target.classList.contains('cb'))return;const card=e.target.closest('.card');setK(card.dataset.k,o=>o.c=e.target.checked?1:0);card.classList.toggle('ck',e.target.checked);tabs();if($('only').checked)render()});
+$('list').addEventListener('input',e=>{if(!e.target.classList.contains('note'))return;setK(e.target.closest('.card').dataset.k,o=>o.n=e.target.value)});
+$('ctabs').onclick=e=>{const c=e.target.closest('[data-c]');if(c){C=c.dataset.c;render()}};
+$('ltabs').onclick=e=>{const c=e.target.closest('[data-l]');if(c){L=c.dataset.l;render()}};
+['q','sort','only'].forEach(i=>$(i).addEventListener('input',render));
+function checked(){return DATA.filter(d=>mem[k(d)]&&mem[k(d)].c)}
+function csvText(){const H=['日期','国家','榜单','商品ID','商品名称','售价',dayLabel(2)+'销量','商品分类','店铺名','FastMoss商品页','TikTok商品页','备注'];
+ const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+ return '\ufeff'+[H.map(q).join(',')].concat(checked().map(d=>[DATE,CN[d.c],d.l,"'"+d.id,d.n,d.price,d.sales,d.cat,d.shop,d.fm,d.tt,(mem[k(d)]||{}).n||''].map(q).join(','))).join('\r\n')}
+function toast(t){const x=$('toast');x.textContent=t;x.style.display='block';setTimeout(()=>x.style.display='none',2500)}
+$('csv').onclick=()=>{if(!checked().length)return toast('还没有勾选');const b=new Blob([csvText()],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='fastmoss_'+DATE+'_已勾选.csv';a.click();toast('已导出 '+checked().length+' 个')};
+$('cp').onclick=()=>{const c=checked();if(!c.length)return toast('还没有勾选');
+ const txt=c.map(d=>[DATE,CN[d.c],d.l,d.id,d.n.slice(0,60),d.fm].join(' | ')).join('\n');
+ const ta=$('ta');ta.value=txt;ta.style.display='block';ta.select();
+ (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast('已复制 '+c.length+' 个'),()=>{try{document.execCommand('copy');toast('已复制 '+c.length+' 个')}catch(e){toast('请手动复制下方文本框内容')}})};
+$('clr').onclick=()=>{showBar('确认清空「'+CN[C]+' · '+L+'」在 '+DATE+' 的所有勾选和备注？',false,true,'clr')};
+function getKey(){return localStorage.getItem('fm_hook_key')}
+const bar=document.createElement('div');bar.id='subbar';bar.style.cssText='display:none;margin-top:8px;padding:10px;border:2px solid #16a34a;border-radius:8px;background:#f0fdf4;font-size:14px';
+bar.innerHTML='<div id="submsg" style="margin-bottom:6px"></div><div id="keyrow" style="display:none;margin-bottom:6px">提交密钥：<input id="keyin" type="password" style="width:320px;max-width:100%" placeholder="粘贴提交密钥"> <span style="color:#666">（只存在你的浏览器里）</span></div><button class="b p" id="subgo" style="background:#16a34a;border-color:#16a34a">确认提交</button> <button class="b" id="subno">取消</button>';
+document.querySelector('#app header').appendChild(bar);
+let barMode='sub';
+function showBar(msg,needKey,showBtns,mode){barMode=mode||'sub';bar.style.display='block';$('submsg').innerHTML=msg;$('keyrow').style.display=needKey?'block':'none';$('subgo').style.display=showBtns?'':'none';$('subgo').textContent=barMode==='clr'?'确认清空':'确认提交';$('subno').textContent=showBtns?'取消':'关闭'}
+$('subno').onclick=()=>bar.style.display='none';
+$('key').onclick=()=>{showBar('粘贴新的提交密钥后点「确认提交」，会同时提交当前勾选。',true,true,'sub')};
+$('sub').onclick=()=>{const c=checked();if(!c.length){showBar('还没有勾选任何产品。',false,false);return}
+ showBar('即将提交 <b>'+c.length+'</b> 个已勾选产品给选品专员（批次 '+DATE+'）。',!getKey(),true,'sub')};
+$('subgo').onclick=async()=>{
+ if(barMode==='clr'){DATA.filter(d=>d.c==C&&d.l==L).forEach(d=>delete mem[k(d)]);save();bar.style.display='none';render();return}
+ const v=$('keyin').value.trim();if(v)localStorage.setItem('fm_hook_key',v);const s=getKey();
+ if(!s){showBar('请先粘贴提交密钥。',true,true,'sub');return}
+ const c=checked();
+ const items=c.map(d=>({日期:DATE,国家:CN[d.c],榜单:d.l,商品ID:d.id,商品名称:d.n,售价:d.price,[dayLabel(2)+'销量']:d.sales,商品分类:d.cat,店铺名:d.shop,FastMoss商品页:d.fm,TikTok商品页:d.tt,备注:(mem[k(d)]||{}).n||''}));
+ const counts={};items.forEach(i=>{const x=i.国家+'·'+i.榜单;counts[x]=(counts[x]||0)+1});
+ showBar('提交中…',false,false);
+ try{const r=await fetch(HOOK,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+s},body:JSON.stringify({type:'fastmoss_approval',batch:DATE,submitted_at:new Date().toISOString(),total:items.length,counts,items})});
+  if(r.ok){$('keyin').value='';showBar('已提交 '+items.length+' 个产品，选品专员已收到。',false,false)}
+  else if(r.status==401||r.status==403){localStorage.removeItem('fm_hook_key');showBar('密钥不对（'+r.status+'），请重新粘贴后再点确认提交。',true,true,'sub')}
+  else showBar('提交失败（'+r.status+'），请稍后重试，或先用「导出已勾选 CSV」。',false,true,'sub')}
+ catch(e){showBar('网络错误：'+e.message+'。请检查网络后重试，或先用「导出已勾选 CSV」。',false,true,'sub')}};
+function showApp(){$('gate').style.display='none';$('app').style.display='block'}
+function showGate(msg){
+ DATA=[];DATE='';DAYS=[];
+ $('app').style.display='none';
+ $('list').innerHTML='<div class="hint">正在加载数据…</div>';
+ $('gate').style.display='flex';
+ $('pw').value='';
+ if(msg){$('pwerr').textContent=msg;$('pwerr').style.display='block'}
+ else{$('pwerr').textContent='';$('pwerr').style.display='none'}
+ try{$('pw').focus()}catch(e){}
+}
+function fillDates(want){
+ const dates=INDEX.dates||[];
+ const sel=$('date');
+ sel.innerHTML=dates.map(d=>`<option value="${esc(d)}">${esc(d)}${d===INDEX.latest?'（最新）':''}</option>`).join('');
+ sel.onchange=()=>{loadDate(sel.value).catch(e=>{$('list').innerHTML='<div class="hint">'+esc(e.message)+'</div>'})};
+ if(want)sel.value=want;
+}
+function applyPayload(date,payload){
+ DATE=payload.date||date;
+ DAYS=payload.days||[];
+ DATA=payload.items||payload;
+ loadMem();
+ try{const u=new URL(location.href);u.searchParams.set('date',DATE);history.replaceState(null,'',u.pathname+u.search+u.hash)}catch(e){}
+ $('date').value=DATE;
+ render();
+}
+async function loadDate(date){
+ $('list').innerHTML='<div class="hint">正在加载 '+esc(date)+' 的数据…</div>';
+ const r=await fetch('./data/'+encodeURIComponent(date)+'.enc.json',{cache:'no-store'});
+ if(!r.ok)throw new Error('加载 '+date+' 失败（'+r.status+'）');
+ const enc=await r.json();
+ const pw=localStorage.getItem(PW_KEY);
+ if(!pw)throw new Error('尚未输入访问密码');
+ let payload;
+ try{payload=await decryptPayload(enc,pw)}
+ catch(e){throw new Error('密码错误或数据无法解密')}
+ applyPayload(date,payload);
+}
+async function tryUnlock(password,remember){
+ const r=await fetch('./data/index.json',{cache:'no-store'});
+ if(!r.ok)throw new Error('加载日期清单失败（'+r.status+'）');
+ INDEX=await r.json();
+ const dates=INDEX.dates||[];
+ let want=INDEX.latest||dates[dates.length-1];
+ try{const q=new URLSearchParams(location.search).get('date');if(q&&dates.includes(q))want=q}catch(e){}
+ let first=null;
+ if(want){
+  const dr=await fetch('./data/'+encodeURIComponent(want)+'.enc.json',{cache:'no-store'});
+  if(!dr.ok)throw new Error('加载 '+want+' 失败（'+dr.status+'）');
+  const enc=await dr.json();
+  try{first=await decryptPayload(enc,password)}
+  catch(e){const err=new Error('PASSWORD');err.code='PASSWORD';throw err}
+ }
+ if(remember)localStorage.setItem(PW_KEY,password);
+ showApp();
+ if(!want){$('list').innerHTML='<div class="hint">还没有可审批的数据。</div>';fillDates('');return}
+ fillDates(want);
+ applyPayload(want,first);
+}
+async function submitPw(){
+ const v=$('pw').value;
+ if(!v){showGate('请输入访问密码');return}
+ $('pwerr').style.display='none';
+ $('pwgo').disabled=true;
+ $('pwgo').textContent='正在解锁…';
+ try{
+  await tryUnlock(v,true);
+  $('pw').value='';
+ }catch(e){
+  if(e&&e.code==='PASSWORD')showGate('密码错误，请重试。');
+  else showGate('无法解锁：'+(e&&e.message?e.message:e));
+ }finally{
+  $('pwgo').disabled=false;
+  $('pwgo').textContent='进入';
+ }
+}
+$('pwgo').onclick=()=>submitPw();
+$('pw').addEventListener('keydown',e=>{if(e.key==='Enter')submitPw()});
+$('logout').onclick=()=>{localStorage.removeItem(PW_KEY);showGate('已清除本机保存的访问密码。')};
+async function boot(){
+ const saved=localStorage.getItem(PW_KEY);
+ if(saved){
+  $('gatehint').textContent='正在用已保存的密码解锁…';
+  try{await tryUnlock(saved,true);return}
+  catch(e){
+   localStorage.removeItem(PW_KEY);
+   $('gatehint').textContent='此页面已加密，仅供内部使用。请输入访问密码。';
+   if(e&&e.code==='PASSWORD')showGate('保存的密码已失效，请重新输入。');
+   else showGate('无法解锁：'+(e&&e.message?e.message:e)+'。请确认本页是通过网址打开的。');
+   return;
+  }
+ }
+ showGate();
+}
+boot();
+</script></body></html>

@@ -1,0 +1,5 @@
+# Product dumps must be encrypted (*.enc.json). Only the date index may be plain.
+*.json
+!index.json
+!latest.json
+!*.enc.json
