@@ -8,4 +8,4 @@
 python3 /workspace/fastmoss/approval/publish.py YYYY-MM-DD
 ```
 
-发布前请设置环境变量 `FASTMOSS_PAGE_PASSWORD`（访问密码）。不要把访问密码或提交密钥写入本仓库；提交密钥只存在审批人的浏览器里。
+发布前请设置环境变量 `FASTMOSS_PAGE_PASSWORD`（访问密码）。不要把访问密码写入本仓库。点「提交给选品专员」会复制清单，请粘贴发给选品专员。

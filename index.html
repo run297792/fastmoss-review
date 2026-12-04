@@ -45,15 +45,14 @@ textarea#ta{width:100%;height:120px;font:12px monospace;display:none}
 <div class="row"><input type="search" id="q" placeholder="搜索商品名/店铺/类目/ID">
 <select id="sort"><option value="ord">默认顺序</option><option value="sd">销量 高→低</option><option value="sa">销量 低→高</option><option value="rk" id="rkopt">排名(连续增长榜)</option></select>
 <label><input type="checkbox" id="only"> 只看已勾选</label>
-<button class="b p" id="sub" style="background:#16a34a;border-color:#16a34a">提交给选品专员</button><button class="b" id="key">设置提交密钥</button><button class="b p" id="csv">导出已勾选 CSV</button><button class="b" id="cp">复制已勾选清单</button><button class="b" id="clr">清空当前组勾选</button><button class="b" id="logout">退出 / 清除密码</button></div>
-<div class="hint">勾选和备注按日期分别保存在本浏览器（换日期互不影响）。请始终用同一个浏览器打开本网址。从本地文件改到这个网址后，之前的勾选不会带过来，请重新勾选或对照已导出的 CSV。清缓存或换设备会丢，提交或导出可留底。访问密码会记在本浏览器，点「退出 / 清除密码」可忘掉。</div>
+<button class="b p" id="sub" style="background:#16a34a;border-color:#16a34a">提交给选品专员</button><button class="b p" id="csv">导出已勾选 CSV</button><button class="b" id="cp">复制已勾选清单</button><button class="b" id="clr">清空当前组勾选</button><button class="b" id="logout">退出 / 清除密码</button></div>
+<div class="hint">勾选和备注按日期分别保存在本浏览器（换日期互不影响）。请始终用同一个浏览器打开本网址。点「提交给选品专员」会把已勾选清单复制到剪贴板，请粘贴发给选品专员。从本地文件改到这个网址后，之前的勾选不会带过来。清缓存或换设备会丢，提交复制或导出 CSV 可留底。访问密码会记在本浏览器，点「退出 / 清除密码」可忘掉。</div>
 <textarea id="ta" readonly></textarea></header>
 <main id="list"><div class="hint">正在加载数据…</div></main>
 </div>
 <div class="toast" id="toast"></div>
 <script>
 const CN={GB:'英国',FR:'法国',DE:'德国',US:'美国'},LS=['新上榜','连续三天增长'];
-const HOOK='https://api2.cursor.sh/automations/webhook/0589d5a4-0415-5dd7-89d1-1ae6659ce44b';
 const PW_KEY='fm_page_pw',ITER_FALLBACK=200000;
 let DATA=[],DATE='',DAYS=[],INDEX={dates:[],latest:''},mem={};
 let C='GB',L='新上榜';
@@ -119,30 +118,67 @@ $('cp').onclick=()=>{const c=checked();if(!c.length)return toast('还没有勾�
  const txt=c.map(d=>[DATE,CN[d.c],d.l,d.id,d.n.slice(0,60),d.fm].join(' | ')).join('\n');
  const ta=$('ta');ta.value=txt;ta.style.display='block';ta.select();
  (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast('已复制 '+c.length+' 个'),()=>{try{document.execCommand('copy');toast('已复制 '+c.length+' 个')}catch(e){toast('请手动复制下方文本框内容')}})};
-$('clr').onclick=()=>{showBar('确认清空「'+CN[C]+' · '+L+'」在 '+DATE+' 的所有勾选和备注？',false,true,'clr')};
-function getKey(){return localStorage.getItem('fm_hook_key')}
+$('clr').onclick=()=>{showBar('确认清空「'+CN[C]+' · '+L+'」在 '+DATE+' 的所有勾选和备注？',true,'clr')};
 const bar=document.createElement('div');bar.id='subbar';bar.style.cssText='display:none;margin-top:8px;padding:10px;border:2px solid #16a34a;border-radius:8px;background:#f0fdf4;font-size:14px';
-bar.innerHTML='<div id="submsg" style="margin-bottom:6px"></div><div id="keyrow" style="display:none;margin-bottom:6px">提交密钥：<input id="keyin" type="password" style="width:320px;max-width:100%" placeholder="粘贴提交密钥"> <span style="color:#666">（只存在你的浏览器里）</span></div><button class="b p" id="subgo" style="background:#16a34a;border-color:#16a34a">确认提交</button> <button class="b" id="subno">取消</button>';
+bar.innerHTML='<div id="submsg" style="margin-bottom:6px"></div><textarea id="subtxt" readonly style="display:none;width:100%;min-height:160px;font:12px/1.45 monospace;margin:6px 0;padding:8px;border:1px solid #86efac;border-radius:6px;background:#fff;white-space:pre"></textarea><button class="b p" id="subgo" style="background:#16a34a;border-color:#16a34a">确认清空</button> <button class="b" id="subno">取消</button>';
 document.querySelector('#app header').appendChild(bar);
-let barMode='sub';
-function showBar(msg,needKey,showBtns,mode){barMode=mode||'sub';bar.style.display='block';$('submsg').innerHTML=msg;$('keyrow').style.display=needKey?'block':'none';$('subgo').style.display=showBtns?'':'none';$('subgo').textContent=barMode==='clr'?'确认清空':'确认提交';$('subno').textContent=showBtns?'取消':'关闭'}
+let barMode='info';
+function showBar(msg,showBtns,mode,extraText){
+ barMode=mode||'info';bar.style.display='block';$('submsg').innerHTML=msg;
+ const st=$('subtxt');
+ if(extraText){st.value=extraText;st.style.display='block';try{st.focus();st.select()}catch(e){}}
+ else{st.value='';st.style.display='none'}
+ $('subgo').style.display=showBtns?'':'none';
+ $('subgo').textContent='确认清空';
+ $('subno').textContent=showBtns?'取消':'关闭';
+}
 $('subno').onclick=()=>bar.style.display='none';
-$('key').onclick=()=>{showBar('粘贴新的提交密钥后点「确认提交」，会同时提交当前勾选。',true,true,'sub')};
-$('sub').onclick=()=>{const c=checked();if(!c.length){showBar('还没有勾选任何产品。',false,false);return}
- showBar('即将提交 <b>'+c.length+'</b> 个已勾选产品给选品专员（批次 '+DATE+'）。',!getKey(),true,'sub')};
-$('subgo').onclick=async()=>{
- if(barMode==='clr'){DATA.filter(d=>d.c==C&&d.l==L).forEach(d=>delete mem[k(d)]);save();bar.style.display='none';render();return}
- const v=$('keyin').value.trim();if(v)localStorage.setItem('fm_hook_key',v);const s=getKey();
- if(!s){showBar('请先粘贴提交密钥。',true,true,'sub');return}
+$('subgo').onclick=()=>{
+ if(barMode!=='clr')return;
+ DATA.filter(d=>d.c==C&&d.l==L).forEach(d=>delete mem[k(d)]);save();bar.style.display='none';render();
+};
+function dash(v){return (v==null||String(v).trim()==='')?'-':v}
+function submitText(items){
+ const lines=['FastMoss 选品审批提交｜批次 '+DATE+'｜共 '+items.length+' 个'];
+ const salesLab=dayLabel(2)+'销量';
+ Object.keys(CN).forEach(c=>LS.forEach(l=>{
+  const g=items.filter(d=>d.c==c&&d.l==l);
+  if(!g.length)return;
+  lines.push('');
+  lines.push('【'+CN[c]+' · '+l+'】'+g.length);
+  g.forEach(d=>{
+   const note=((mem[k(d)]||{}).n||'').trim();
+   const parts=[CN[d.c],d.l,'商品ID '+dash(d.id),dash(d.n),'售价 '+dash(d.price),salesLab+' '+dash(d.sales),'环比 '+dash(d.mom),'总销量 '+dash(d.tot),'类目 '+dash(d.cat),'店铺 '+dash(d.shop)];
+   if(d.l===LS[1]){
+    parts.push('三天销量 '+dash(d.s1)+' → '+dash(d.s2)+' → '+dash(d.s3));
+    parts.push('变化 '+dash(d.ch2)+' / '+dash(d.ch3));
+    parts.push('排名 '+dash(d.r1)+' → '+dash(d.r2)+' → '+dash(d.r3));
+   }
+   if(d.fm)parts.push('FastMoss '+d.fm);
+   if(d.tt)parts.push('TikTok '+d.tt);
+   parts.push('备注 '+(note||'-'));
+   lines.push(parts.join('｜'));
+  });
+ }));
+ return lines.join('\n');
+}
+async function copyText(txt){
+ if(navigator.clipboard&&navigator.clipboard.writeText){
+  try{await navigator.clipboard.writeText(txt);return true}catch(e){}
+ }
+ const ta=$('ta');
+ ta.value=txt;ta.style.display='block';ta.focus();ta.select();
+ try{if(document.execCommand('copy'))return true}catch(e){}
+ return false;
+}
+$('sub').onclick=async()=>{
  const c=checked();
- const items=c.map(d=>({日期:DATE,国家:CN[d.c],榜单:d.l,商品ID:d.id,商品名称:d.n,售价:d.price,[dayLabel(2)+'销量']:d.sales,商品分类:d.cat,店铺名:d.shop,FastMoss商品页:d.fm,TikTok商品页:d.tt,备注:(mem[k(d)]||{}).n||''}));
- const counts={};items.forEach(i=>{const x=i.国家+'·'+i.榜单;counts[x]=(counts[x]||0)+1});
- showBar('提交中…',false,false);
- try{const r=await fetch(HOOK,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+s},body:JSON.stringify({type:'fastmoss_approval',batch:DATE,submitted_at:new Date().toISOString(),total:items.length,counts,items})});
-  if(r.ok){$('keyin').value='';showBar('已提交 '+items.length+' 个产品，选品专员已收到。',false,false)}
-  else if(r.status==401||r.status==403){localStorage.removeItem('fm_hook_key');showBar('密钥不对（'+r.status+'），请重新粘贴后再点确认提交。',true,true,'sub')}
-  else showBar('提交失败（'+r.status+'），请稍后重试，或先用「导出已勾选 CSV」。',false,true,'sub')}
- catch(e){showBar('网络错误：'+e.message+'。请检查网络后重试，或先用「导出已勾选 CSV」。',false,true,'sub')}};
+ if(!c.length){showBar('还没有勾选任何产品。',false);return}
+ const txt=submitText(c);
+ const ok=await copyText(txt);
+ if(ok){$('ta').style.display='none';showBar('已复制 <b>'+c.length+'</b> 个产品，请粘贴发给 TikTok选品专员。',false)}
+ else{$('ta').style.display='none';showBar('无法自动复制，请全选下方文本后手动复制，再发给 TikTok选品专员。',false,'info',txt)}
+};
 function showApp(){$('gate').style.display='none';$('app').style.display='block'}
 function showGate(msg){
  DATA=[];DATE='';DAYS=[];
